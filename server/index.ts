@@ -13,8 +13,19 @@ serve({
 			connected.add(ws);
 			console.info("connected client: ", ws.data.id);
 		},
-		message(_ws, msg) {
-			console.log(msg);
+		message(ws, msg) {
+			console.info(msg);
+			for (const c of connected) {
+				if (c !== ws && c.readyState === 1) {
+					console.info(
+						"client",
+						ws.data.id,
+						"sending to ",
+						c.data.id,
+					);
+					c.send(msg);
+				}
+			}
 		},
 		close(ws) {
 			connected.delete(ws);
