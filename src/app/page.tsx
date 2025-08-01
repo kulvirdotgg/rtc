@@ -1,5 +1,5 @@
-import { VideoCall } from "@/components/participant";
+import { Meeting } from "@/components/meet";
 
 export default function Home() {
-	return <VideoCall />;
+	return <Meeting />;
 }
