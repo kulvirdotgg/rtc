@@ -14,7 +14,6 @@ serve({
 			console.info("connected client: ", ws.data.id);
 		},
 		message(ws, msg) {
-			console.info(msg);
 			for (const c of connected) {
 				if (c !== ws && c.readyState === 1) {
 					console.info(
@@ -23,6 +22,7 @@ serve({
 						"sending to ",
 						c.data.id,
 					);
+					console.log("the message is \n", msg);
 					c.send(msg);
 				}
 			}
