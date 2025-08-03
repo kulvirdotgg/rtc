@@ -1,34 +1,81 @@
 import { serve, randomUUIDv7, type ServerWebSocket } from "bun";
 
-interface ISocketData {
+import { createMediaSoupWorker } from "./lib/worker";
+import { newPeer, type Peer } from "./sfu";
+
+export interface ISocketData {
 	id: string;
 }
 
-const connected = new Set<ServerWebSocket<ISocketData>>();
+type IMessageType =
+	| "GET_RTP_CAPABILITIES"
+	| "CREATE_RECV_TRANSPORT"
+	| "CREATE_SEND_TRANSPORT"
+	| "CONNECT_TRANSPORT"
+	| "PRODUCE";
+
+interface IWebsocketMessage {
+	type: IMessageType;
+	data: any;
+}
+
+const peers = new Map<string, Peer>();
+
+const router = await createMediaSoupWorker();
 
 serve({
 	port: 42069,
 	websocket: {
-		open(ws: ServerWebSocket<ISocketData>) {
-			connected.add(ws);
-			console.info("connected client: ", ws.data.id);
+		async open(ws: ServerWebSocket<ISocketData>) {
+			console.info("connected with pid: [%s]", ws.data.id);
+			const peer = newPeer({
+				ws: ws,
+				id: ws.data.id,
+				router,
+				peers,
+			});
+			peers.set(ws.data.id, peer);
 		},
-		message(ws, msg) {
-			for (const c of connected) {
-				if (c !== ws && c.readyState === 1) {
-					console.info(
-						"client",
-						ws.data.id,
-						"sending to ",
-						c.data.id,
+		async message(ws, message) {
+			const peer = peers.get(ws.data.id);
+			const msg = JSON.parse(message.toString());
+
+			if (!peer) {
+				console.error("peer not found with id: [%s]", ws.data.id);
+				return;
+			}
+
+			console.info(
+				"message type: [%s] received from client: [%s]",
+				msg.type,
+				peer.id,
+			);
+
+			switch (msg.type) {
+				case "GET_RTP_CAPABILITIES":
+					peer.getRouterRtpCapabilities();
+					break;
+				case "CREATE_SEND_TRANSPORT":
+					peer.createSendTransport();
+					break;
+				case "CREATE_RECV_TRANSPORT":
+					peer.createRecvTransport();
+					break;
+				case "CONNECT_TRANSPORT":
+					peer.connectTransport(msg);
+					break;
+				case "PRODUCE":
+					peer.produce(msg);
+					break;
+				default:
+					console.error(
+						"unknown message type: [%s] received from client: [%s]",
+						msg.type,
+						peer.id,
 					);
-					console.log("the message is \n", msg);
-					c.send(msg);
-				}
 			}
 		},
 		close(ws) {
-			connected.delete(ws);
 			console.info("disconnected client: ", ws.data.id);
 		},
 	},
