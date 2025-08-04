@@ -1,5 +1,5 @@
-import { type ServerWebSocket } from "bun";
-import type { Router } from "mediasoup/types";
+import type { ServerWebSocket } from "bun";
+import type { Producer, Router, WebRtcTransport } from "mediasoup/types";
 import type { ISocketData } from "./index";
 
 interface INewPeer {
@@ -9,12 +9,27 @@ interface INewPeer {
 	peers: Map<string, Peer>;
 }
 
+type IResponseType =
+	| "RTP_CAPABILITIES"
+	| "CREATED_RECV_TRANSPORT"
+	| "CREATED_SEND_TRANSPORT"
+	| "CONNECTED_PRODUCER"
+	| "NEW_PRODUCER"
+	| "PRODUCED";
+
+interface IWebsocketResponse {
+	type: IResponseType;
+	data: any;
+}
+
 export class Peer {
 	public id: string;
 
 	private ws: ServerWebSocket<ISocketData>;
 	private router: Router;
 	private peers: Map<string, Peer>;
+	private transports = new Map<string, WebRtcTransport>();
+	public producers = new Map<string, Producer>();
 
 	constructor({ ws, id, router, peers }: INewPeer) {
 		this.id = id;
@@ -23,14 +38,97 @@ export class Peer {
 		this.peers = peers;
 	}
 
-	sendMessage(message: any) {
+	private sendMessage(message: IWebsocketResponse) {
 		this.ws.send(JSON.stringify(message));
 	}
 
 	getRouterRtpCapabilities() {
 		this.sendMessage({
-			type: "routerRtpCapabilities",
+			type: "RTP_CAPABILITIES",
 			data: this.router.rtpCapabilities,
+		});
+	}
+
+	async createSendTransport() {
+		const transport = await this.router.createWebRtcTransport({
+			listenIps: ["127.0.0.1"],
+			enableUdp: true,
+			enableTcp: true,
+			preferUdp: true,
+		});
+
+		this.transports.set(transport.id, transport);
+
+		this.sendMessage({
+			type: "CREATED_SEND_TRANSPORT",
+			data: {
+				id: transport.id,
+				iceParameters: transport.iceParameters,
+				iceCandidates: transport.iceCandidates,
+				dtlsParameters: transport.dtlsParameters,
+			},
+		});
+	}
+
+	async createRecvTransport() {
+		const transport = await this.router.createWebRtcTransport({
+			listenIps: ["127.0.0.1"],
+			enableUdp: true,
+			enableTcp: true,
+			preferUdp: true,
+		});
+
+		this.transports.set(transport.id, transport);
+
+		this.sendMessage({
+			type: "CREATED_RECV_TRANSPORT",
+			data: {
+				id: transport.id,
+				iceParameters: transport.iceParameters,
+				iceCandidates: transport.iceCandidates,
+				dtlsParameters: transport.dtlsParameters,
+			},
+		});
+	}
+
+	async connectProducer(message: any) {
+		const { transportId, dtlsParameters } = message.data;
+
+		const transport = this.transports.get(transportId);
+		if (!transport) {
+			throw new Error(`transport [${transportId}] not found`);
+		}
+
+		await transport.connect({ dtlsParameters });
+		this.sendMessage({
+			type: "CONNECTED_PRODUCER",
+			data: { transportId },
+		});
+	}
+
+	async produce(message: any) {
+		const { transportId, kind, rtpParameters } = message.data;
+
+		const transport = this.transports.get(transportId);
+		if (!transport) {
+			throw new Error(`transport [${transportId}] not found`);
+		}
+
+		const producer = await transport.produce({
+			kind,
+			rtpParameters,
+		});
+		this.producers.set(producer.id, producer);
+
+		this.sendMessage({ type: "PRODUCED", data: { id: producer.id } });
+
+		this.peers.forEach((peer) => {
+			if (peer.id !== this.id) {
+				peer.sendMessage({
+					type: "NEW_PRODUCER",
+					data: { producerId: producer.id, peerId: this.id },
+				});
+			}
 		});
 	}
 }

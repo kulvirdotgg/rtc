@@ -11,7 +11,7 @@ type IMessageType =
 	| "GET_RTP_CAPABILITIES"
 	| "CREATE_RECV_TRANSPORT"
 	| "CREATE_SEND_TRANSPORT"
-	| "CONNECT_TRANSPORT"
+	| "CONNECT_PRODUCER"
 	| "PRODUCE";
 
 interface IWebsocketMessage {
@@ -38,7 +38,7 @@ serve({
 		},
 		async message(ws, message) {
 			const peer = peers.get(ws.data.id);
-			const msg = JSON.parse(message.toString());
+			const msg = JSON.parse(message.toString()) as IWebsocketMessage;
 
 			if (!peer) {
 				console.error("peer not found with id: [%s]", ws.data.id);
@@ -61,8 +61,8 @@ serve({
 				case "CREATE_RECV_TRANSPORT":
 					peer.createRecvTransport();
 					break;
-				case "CONNECT_TRANSPORT":
-					peer.connectTransport(msg);
+				case "CONNECT_PRODUCER":
+					peer.connectProducer(msg);
 					break;
 				case "PRODUCE":
 					peer.produce(msg);
@@ -76,6 +76,10 @@ serve({
 			}
 		},
 		close(ws) {
+			const peer = peers.get(ws.data.id);
+			if (peer) {
+				peers.delete(ws.data.id);
+			}
 			console.info("disconnected client: ", ws.data.id);
 		},
 	},
