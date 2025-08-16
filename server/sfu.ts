@@ -14,6 +14,7 @@ type IResponseType =
 	| "CREATED_RECV_TRANSPORT"
 	| "CREATED_SEND_TRANSPORT"
 	| "CONNECTED_PRODUCER"
+	| "CONNECTED_CONSUMER"
 	| "NEW_PRODUCER"
 	| "PRODUCED";
 
@@ -51,10 +52,14 @@ export class Peer {
 
 	async createSendTransport() {
 		const transport = await this.router.createWebRtcTransport({
-			listenIps: ["127.0.0.1"],
-			enableUdp: true,
-			enableTcp: true,
-			preferUdp: true,
+			listenInfos: [
+				{
+					protocol: "udp",
+					ip: "0.0.0.0",
+					// announcedAddress: "127.0.0.1",
+					announcedAddress: "192.168.1.4",
+				},
+			],
 		});
 
 		this.transports.set(transport.id, transport);
@@ -72,10 +77,13 @@ export class Peer {
 
 	async createRecvTransport() {
 		const transport = await this.router.createWebRtcTransport({
-			listenIps: ["127.0.0.1"],
-			enableUdp: true,
-			enableTcp: true,
-			preferUdp: true,
+			listenInfos: [
+				{
+					protocol: "udp",
+					ip: "0.0.0.0",
+					announcedAddress: "192.168.1.4",
+				},
+			],
 		});
 
 		this.transports.set(transport.id, transport);
@@ -106,6 +114,21 @@ export class Peer {
 		});
 	}
 
+	async connectConsumer(message: any) {
+		const { transportId, dtlsParameters } = message.data;
+
+		const transport = this.transports.get(transportId);
+		if (!transport) {
+			throw new Error(`transport [${transportId}] not found`);
+		}
+
+		await transport.connect({ dtlsParameters });
+		this.sendMessage({
+			type: "CONNECTED_CONSUMER",
+			data: { transportId },
+		});
+	}
+
 	async produce(message: any) {
 		const { transportId, kind, rtpParameters } = message.data;
 
@@ -126,6 +149,8 @@ export class Peer {
 			if (peer.id !== this.id) {
 				peer.sendMessage({
 					type: "NEW_PRODUCER",
+					// NOTE: not sure why peerId is required here
+					// come back later to check if still required
 					data: { producerId: producer.id, peerId: this.id },
 				});
 			}
