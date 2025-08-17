@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { gridCols } from "@/lib/grid-style";
 import { useMediasoup } from "@/hooks/mediasoup";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { SelfVideoCard, VideoCard } from "./video-card";
 
 // https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints
@@ -61,7 +62,10 @@ export function Meeting() {
 					<Button
 						variant="secondary"
 						onClick={() => {
-							alert("HIRE ME TO IMPLEMENT THIS FEATURE");
+							toast.message("WELL WELL WELL!!!", {
+								description:
+									"seems like you need this feature so hire me to implement this feature",
+							});
 						}}
 					>
 						<VideoOff className="size-6" />

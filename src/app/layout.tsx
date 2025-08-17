@@ -3,6 +3,8 @@ import "@/styles/globals.css";
 import { type Metadata } from "next";
 import { Geist } from "next/font/google";
 
+import { Toaster } from "@/components/ui/sonner";
+
 export const metadata: Metadata = {
 	title: "RTC",
 	description: "real time communication website",
@@ -18,7 +20,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
 	return (
 		<html lang="en" className={`${geist.variable} dark`}>
-			<body>{children}</body>
+			<body>
+				<Toaster position="top-right" richColors />
+				{children}
+			</body>
 		</html>
 	);
 }
