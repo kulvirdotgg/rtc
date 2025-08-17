@@ -1,23 +1,35 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import { Device } from "mediasoup-client";
 
-import type { Transport } from "mediasoup-client/types";
-import type { IWebsocketMessage, IWebsocketResponse } from "@/types/mediasoup";
+import type { Consumer, Transport } from "mediasoup-client/types";
+import type {
+	IPeer,
+	IWebsocketMessage,
+	IWebsocketResponse,
+} from "@/types/mediasoup";
 
 const SIGNAL_SERVER_URL = "http://localhost:42069/ws";
 
 // IDK what to do just following what's mentioned here.
 // https://mediasoup.org/documentation/v3/communication-between-client-and-server/#device-loading
 export function useMediasoup() {
+	const [remotePeers, setRemotePeers] = useState<IPeer[]>([]);
+
 	const ws = useRef<WebSocket>(null);
 	const device = useRef<Device>(null);
 
 	const sendTransport = useRef<Transport>(undefined);
 	const recvTransport = useRef<Transport>(undefined);
 
+	const consumers = useRef<Map<string, Consumer>>(new Map());
+	const producerPeer = useRef<Map<string, string>>(new Map());
+
 	// mediasoup callbacks for producer events
-	const cbConnect = useRef<() => void>(undefined);
+	const cbConnectProducer = useRef<() => void>(undefined);
 	const cbProduce = useRef<({ id }: { id: string }) => void>(undefined);
+
+	// mediasoup callbacks for consumer events
+	const cbConnectConsumer = useRef<() => void>(undefined);
 
 	// helper function to send message over the websocket connection
 	function sendMessage(message: IWebsocketMessage) {
@@ -32,6 +44,7 @@ export function useMediasoup() {
 		// signal the server about the presence of client
 		ws.current.onopen = () => {
 			sendMessage({ type: "GET_RTP_CAPABILITIES" });
+			// sendMessage({ type: "GET_PRODUCERS" });
 		};
 
 		ws.current.onmessage = async ({ data }) => {
@@ -39,8 +52,6 @@ export function useMediasoup() {
 			console.info(msg);
 
 			switch (msg.type) {
-				// create two transports
-				// one for sending and second for receiving
 				case "RTP_CAPABILITIES":
 					const { data: routerRtpCapabilities } = msg;
 					// `Device.factory()` is the recommended way to create a device endpoint
@@ -49,6 +60,8 @@ export function useMediasoup() {
 						routerRtpCapabilities,
 					});
 
+					// create two transports
+					// one for sending and second for receiving
 					sendMessage({ type: "CREATE_SEND_TRANSPORT" });
 					sendMessage({ type: "CREATE_RECV_TRANSPORT" });
 					break;
@@ -70,7 +83,7 @@ export function useMediasoup() {
 									dtlsParameters,
 								},
 							});
-							cbConnect.current = cb;
+							cbConnectProducer.current = cb;
 						},
 					);
 
@@ -92,19 +105,96 @@ export function useMediasoup() {
 
 				case "CREATED_RECV_TRANSPORT":
 					// replicating the server side transport to client
-					const transport = device.current?.createRecvTransport(
+					recvTransport.current = device.current?.createRecvTransport(
 						msg.data,
 					);
 
-					recvTransport.current = transport;
+					// handling the `connect`
+					recvTransport.current?.on(
+						"connect",
+						async ({ dtlsParameters }, cb) => {
+							sendMessage({
+								type: "CONNECT_CONSUMER",
+								data: {
+									transportId: recvTransport.current!.id,
+									dtlsParameters,
+								},
+							});
+
+							cbConnectConsumer.current = cb;
+						},
+					);
 					break;
 
 				case "CONNECTED_PRODUCER":
-					cbConnect.current!();
+					cbConnectProducer.current!();
+					break;
+
+				case "CONNECTED_CONSUMER":
+					cbConnectConsumer.current!();
 					break;
 
 				case "PRODUCED":
 					cbProduce.current!({ id: msg.data.id });
+					break;
+
+				case "NEW_PRODUCER":
+					producerPeer.current.set(
+						msg.data.producerId,
+						msg.data.peerId,
+					);
+
+					sendMessage({
+						type: "CONSUME",
+						data: {
+							transportId: recvTransport.current?.id,
+							producerId: msg.data.producerId,
+							rtpCapabilities: device.current?.rtpCapabilities,
+						},
+					});
+					break;
+
+				case "CONSUMED":
+					const { id, producerId, kind, rtpParameters } = msg.data;
+
+					const peerId = producerPeer.current.get(producerId);
+
+					if (!peerId) {
+						return console.error(
+							"peer ID not found for producer [%s]",
+							producerId,
+						);
+					}
+
+					const consumer = await recvTransport.current?.consume({
+						id,
+						producerId,
+						kind,
+						rtpParameters,
+					});
+					consumers.current.set(consumer?.id!, consumer!);
+
+					const { track } = consumer!;
+
+					setRemotePeers((prev) => {
+						const existingPeer = prev?.find((p) => p.id === peerId);
+
+						if (existingPeer) {
+							existingPeer.stream.addTrack(track);
+							return [...prev!];
+						} else {
+							const newStream = new MediaStream([track]);
+							return [
+								...prev!,
+								{ id: peerId, stream: newStream },
+							];
+						}
+					});
+
+					sendMessage({
+						type: "RESUME",
+						data: { consumerId: consumer?.id },
+					});
 					break;
 
 				default:
@@ -116,8 +206,24 @@ export function useMediasoup() {
 		};
 	}, []);
 
+	function disconnect() {
+		sendTransport.current?.close();
+		recvTransport.current?.close();
+		ws.current?.close();
+
+		sendTransport.current = undefined;
+		recvTransport.current = undefined;
+		consumers.current.clear();
+		producerPeer.current.clear();
+
+		cbConnectConsumer.current = undefined;
+		cbConnectConsumer.current = undefined;
+		cbProduce.current = undefined;
+	}
+
 	return {
 		sendTransport,
-		recvTransport,
+		remotePeers,
+		disconnect,
 	};
 }
