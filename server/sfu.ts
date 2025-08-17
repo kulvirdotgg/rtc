@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from "bun";
-import type { Producer, Router, WebRtcTransport } from "mediasoup/types";
+import type { Consumer, Router, WebRtcTransport } from "mediasoup/types";
 import type { ISocketData } from "./index";
 
 interface INewPeer {
@@ -16,7 +16,8 @@ type IResponseType =
 	| "CONNECTED_PRODUCER"
 	| "CONNECTED_CONSUMER"
 	| "NEW_PRODUCER"
-	| "PRODUCED";
+	| "PRODUCED"
+	| "CONSUMED";
 
 interface IWebsocketResponse {
 	type: IResponseType;
@@ -30,7 +31,7 @@ export class Peer {
 	private router: Router;
 	private peers: Map<string, Peer>;
 	private transports = new Map<string, WebRtcTransport>();
-	public producers = new Map<string, Producer>();
+	private consumers = new Map<string, Consumer>();
 
 	constructor({ ws, id, router, peers }: INewPeer) {
 		this.id = id;
@@ -56,7 +57,6 @@ export class Peer {
 				{
 					protocol: "udp",
 					ip: "0.0.0.0",
-					// announcedAddress: "127.0.0.1",
 					announcedAddress: "192.168.1.4",
 				},
 			],
@@ -141,7 +141,6 @@ export class Peer {
 			kind,
 			rtpParameters,
 		});
-		this.producers.set(producer.id, producer);
 
 		this.sendMessage({ type: "PRODUCED", data: { id: producer.id } });
 
@@ -149,12 +148,58 @@ export class Peer {
 			if (peer.id !== this.id) {
 				peer.sendMessage({
 					type: "NEW_PRODUCER",
-					// NOTE: not sure why peerId is required here
-					// come back later to check if still required
 					data: { producerId: producer.id, peerId: this.id },
 				});
 			}
 		});
+	}
+
+	async consume(message: any) {
+		const { transportId, producerId, rtpCapabilities } = message.data;
+
+		const canConsume = this.router.canConsume({
+			producerId,
+			rtpCapabilities,
+		});
+
+		if (!canConsume) {
+			console.error("Cannot consume");
+			return;
+		}
+
+		const transport = this.transports.get(transportId);
+		if (!transport) {
+			throw new Error(`transport [${transportId}] not found`);
+		}
+
+		const consumer = await transport.consume({
+			producerId,
+			rtpCapabilities,
+			paused: true,
+		});
+
+		this.consumers.set(consumer.id, consumer);
+
+		this.sendMessage({
+			type: "CONSUMED",
+			data: {
+				id: consumer.id,
+				producerId,
+				kind: consumer.kind,
+				rtpParameters: consumer.rtpParameters,
+			},
+		});
+	}
+
+	async resume(message: any) {
+		const { consumerId } = message.data;
+
+		const consumer = this.consumers.get(consumerId);
+		if (!consumer) {
+			throw new Error(`consumer [${consumerId}] not found`);
+		}
+
+		await consumer.resume();
 	}
 }
 
