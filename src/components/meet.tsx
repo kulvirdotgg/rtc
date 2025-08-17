@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useEffect } from "react";
-import { MicOff, VideoOff, Phone } from "lucide-react";
+import { VideoOff, Phone } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { Participant } from "./participant";
+import { gridCols } from "@/lib/grid-style";
 import { useMediasoup } from "@/hooks/mediasoup";
+import { Button } from "@/components/ui/button";
+import { SelfVideoCard, VideoCard } from "./video-card";
 
 // https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints
 const constraints: MediaStreamConstraints = {
@@ -17,20 +18,10 @@ const constraints: MediaStreamConstraints = {
 	audio: false,
 };
 
-function cols(count: number): string {
-	if (count === 1) {
-		return "grid-cols-1";
-	} else if (count <= 4) {
-		return "grid-cols-2";
-	}
-
-	return "grid-cols-3";
-}
-
 export function Meeting() {
-	const stream = useRef<HTMLVideoElement>(null);
+	const selfStream = useRef<HTMLVideoElement>(null);
 
-	const { sendTransport } = useMediasoup();
+	const { sendTransport, remotePeers, disconnect } = useMediasoup();
 
 	useEffect(() => {
 		async function turnOnCam() {
@@ -38,8 +29,8 @@ export function Meeting() {
 			const localStream =
 				await navigator.mediaDevices.getUserMedia(constraints);
 
-			if (stream.current) {
-				stream.current.srcObject = localStream;
+			if (selfStream.current) {
+				selfStream.current.srcObject = localStream;
 			}
 
 			sendTransport.current?.produce({
@@ -52,22 +43,31 @@ export function Meeting() {
 	return (
 		<div className="flex h-screen flex-col">
 			<div className="flex-1 overflow-hidden p-6">
-				<div className={cn("grid h-full w-full gap-4", cols(1))}>
-					<Participant videoRef={stream} isMe />
+				<div
+					className={cn(
+						"grid h-full w-full gap-4",
+						gridCols(1 + remotePeers.length),
+					)}
+				>
+					<SelfVideoCard videoRef={selfStream} />
+					{remotePeers.map((peer) => {
+						return <VideoCard key={peer.id} stream={peer.stream} />;
+					})}
 				</div>
 			</div>
 
 			<div className="border-t p-6">
 				<div className="flex items-center justify-center gap-4">
-					<Button variant="secondary">
-						<MicOff className="size-6" />
-					</Button>
-
-					<Button variant="secondary">
+					<Button
+						variant="secondary"
+						onClick={() => {
+							alert("HIRE ME TO IMPLEMENT THIS FEATURE");
+						}}
+					>
 						<VideoOff className="size-6" />
 					</Button>
 
-					<Button variant="destructive">
+					<Button variant="destructive" onClick={disconnect}>
 						<Phone className="size-6" />
 					</Button>
 				</div>
