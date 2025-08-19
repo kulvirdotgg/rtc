@@ -15,7 +15,8 @@ type IMessageType =
 	| "CONNECT_CONSUMER"
 	| "PRODUCE"
 	| "CONSUME"
-	| "RESUME";
+	| "RESUME"
+	| "GET_PRODUCERS";
 
 interface IWebsocketMessage {
 	type: IMessageType;
@@ -61,11 +62,11 @@ serve({
 				case "CREATE_SEND_TRANSPORT":
 					peer.createSendTransport();
 					break;
-				case "CONNECT_PRODUCER":
-					peer.connectProducer(msg);
-					break;
 				case "CREATE_RECV_TRANSPORT":
 					peer.createRecvTransport();
+					break;
+				case "CONNECT_PRODUCER":
+					peer.connectProducer(msg);
 					break;
 				case "CONNECT_CONSUMER":
 					peer.connectConsumer(msg);
@@ -78,6 +79,9 @@ serve({
 					break;
 				case "RESUME":
 					peer.resume(msg);
+					break;
+				case "GET_PRODUCERS":
+					peer.getProducers();
 					break;
 				default:
 					console.error(

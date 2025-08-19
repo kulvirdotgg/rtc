@@ -1,5 +1,10 @@
 import type { ServerWebSocket } from "bun";
-import type { Consumer, Router, WebRtcTransport } from "mediasoup/types";
+import type {
+	Consumer,
+	Producer,
+	Router,
+	WebRtcTransport,
+} from "mediasoup/types";
 import type { ISocketData } from "./index";
 
 interface INewPeer {
@@ -17,11 +22,12 @@ type IResponseType =
 	| "CONNECTED_CONSUMER"
 	| "NEW_PRODUCER"
 	| "PRODUCED"
-	| "CONSUMED";
+	| "CONSUMED"
+	| "ALL_PRODUCERS";
 
 interface IWebsocketResponse {
 	type: IResponseType;
-	data: any;
+	data?: any;
 }
 
 export class Peer {
@@ -32,6 +38,7 @@ export class Peer {
 	private peers: Map<string, Peer>;
 	private transports = new Map<string, WebRtcTransport>();
 	private consumers = new Map<string, Consumer>();
+	private producers = new Map<string, Producer>();
 
 	constructor({ ws, id, router, peers }: INewPeer) {
 		this.id = id;
@@ -57,11 +64,11 @@ export class Peer {
 				{
 					protocol: "udp",
 					ip: "0.0.0.0",
+					// TODO: change announced address
 					announcedAddress: "192.168.1.4",
 				},
 			],
 		});
-
 		this.transports.set(transport.id, transport);
 
 		this.sendMessage({
@@ -81,11 +88,11 @@ export class Peer {
 				{
 					protocol: "udp",
 					ip: "0.0.0.0",
+					// TODO: change announced address
 					announcedAddress: "192.168.1.4",
 				},
 			],
 		});
-
 		this.transports.set(transport.id, transport);
 
 		this.sendMessage({
@@ -110,7 +117,6 @@ export class Peer {
 		await transport.connect({ dtlsParameters });
 		this.sendMessage({
 			type: "CONNECTED_PRODUCER",
-			data: { transportId },
 		});
 	}
 
@@ -125,7 +131,6 @@ export class Peer {
 		await transport.connect({ dtlsParameters });
 		this.sendMessage({
 			type: "CONNECTED_CONSUMER",
-			data: { transportId },
 		});
 	}
 
@@ -140,6 +145,11 @@ export class Peer {
 		const producer = await transport.produce({
 			kind,
 			rtpParameters,
+		});
+		this.producers.set(producer.id, producer);
+
+		producer.on("transportclose", () => {
+			this.producers.delete(producer.id);
 		});
 
 		this.sendMessage({ type: "PRODUCED", data: { id: producer.id } });
@@ -177,8 +187,15 @@ export class Peer {
 			rtpCapabilities,
 			paused: true,
 		});
-
 		this.consumers.set(consumer.id, consumer);
+
+		consumer.on("transportclose", () => {
+			this.consumers.delete(consumer.id);
+		});
+
+		consumer.on("producerclose", () => {
+			this.consumers.delete(consumer.id);
+		});
 
 		this.sendMessage({
 			type: "CONSUMED",
@@ -200,6 +217,25 @@ export class Peer {
 		}
 
 		await consumer.resume();
+	}
+
+	async getProducers() {
+		const list: { producerId: string; peerId: string }[] = [];
+		this.peers.forEach((peer) => {
+			if (peer.id !== this.id) {
+				peer.producers.forEach((p) =>
+					list.push({
+						producerId: p.id,
+						peerId: peer.id,
+					}),
+				);
+			}
+		});
+
+		this.sendMessage({
+			type: "ALL_PRODUCERS",
+			data: list,
+		});
 	}
 }
 
