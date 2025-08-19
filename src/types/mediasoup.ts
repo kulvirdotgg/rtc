@@ -6,7 +6,8 @@ export type IMessageType =
 	| "CONNECT_CONSUMER"
 	| "PRODUCE"
 	| "CONSUME"
-	| "RESUME";
+	| "RESUME"
+	| "GET_PRODUCERS";
 
 export interface IWebsocketMessage {
 	type: IMessageType;
@@ -21,7 +22,8 @@ export type IResponseType =
 	| "CONNECTED_CONSUMER"
 	| "NEW_PRODUCER"
 	| "PRODUCED"
-	| "CONSUMED";
+	| "CONSUMED"
+	| "ALL_PRODUCERS";
 
 export interface IWebsocketResponse {
 	type: IResponseType;

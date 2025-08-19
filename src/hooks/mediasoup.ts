@@ -39,12 +39,11 @@ export function useMediasoup() {
 	}
 
 	useEffect(() => {
-		ws.current = new WebSocket(SIGNAL_SERVER_URL);
+		ws.current = ws.current ?? new WebSocket(SIGNAL_SERVER_URL);
 
 		// signal the server about the presence of client
 		ws.current.onopen = () => {
 			sendMessage({ type: "GET_RTP_CAPABILITIES" });
-			// sendMessage({ type: "GET_PRODUCERS" });
 		};
 
 		ws.current.onmessage = async ({ data }) => {
@@ -160,10 +159,11 @@ export function useMediasoup() {
 					const peerId = producerPeer.current.get(producerId);
 
 					if (!peerId) {
-						return console.error(
+						console.error(
 							"peer ID not found for producer [%s]",
 							producerId,
 						);
+						return;
 					}
 
 					const consumer = await recvTransport.current?.consume({
@@ -181,13 +181,10 @@ export function useMediasoup() {
 
 						if (existingPeer) {
 							existingPeer.stream.addTrack(track);
-							return [...prev!];
+							return [...prev];
 						} else {
 							const newStream = new MediaStream([track]);
-							return [
-								...prev!,
-								{ id: peerId, stream: newStream },
-							];
+							return [...prev, { id: peerId, stream: newStream }];
 						}
 					});
 
@@ -197,6 +194,21 @@ export function useMediasoup() {
 					});
 					break;
 
+				case "ALL_PRODUCERS":
+					for (const { producerId, peerId } of msg.data) {
+						producerPeer.current.set(producerId, peerId);
+
+						sendMessage({
+							type: "CONSUME",
+							data: {
+								transportId: recvTransport.current?.id,
+								producerId: producerId,
+								rtpCapabilities:
+									device.current?.rtpCapabilities,
+							},
+						});
+					}
+					break;
 				default:
 					console.error(
 						"unhandled case for the message type :[%s]",
@@ -222,6 +234,7 @@ export function useMediasoup() {
 	}
 
 	return {
+		sendMessage,
 		sendTransport,
 		remotePeers,
 		disconnect,
