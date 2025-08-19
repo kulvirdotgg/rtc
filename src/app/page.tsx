@@ -49,9 +49,11 @@ export default function Home() {
 							</span>
 						</p>
 
-						<Button className="mt-8 h-14 bg-pink-600 text-lg font-medium text-white shadow-sm hover:bg-pink-700">
-							<Link href="/stream">Start streaming yourself</Link>
-						</Button>
+						<Link href="/stream">
+							<Button className="mt-8 h-14 bg-pink-600 text-lg font-medium text-white shadow-sm hover:bg-pink-700">
+								Start streaming yourself
+							</Button>
+						</Link>
 					</div>
 
 					<div className="bg-secondary rounded-2xl border border-gray-800 p-6">
@@ -113,7 +115,9 @@ function Testimonial({ review, user }: { review: string; user: string }) {
 		<div className="group flex items-start gap-4 rounded-lg border px-6 py-4">
 			<div className="h-10 w-10 flex-shrink-0 rounded-full bg-gray-700 group-hover:border-2 group-hover:border-zinc-100"></div>
 			<div>
-				<p className="mb-2 text-sm text-gray-300">"{review}"</p>
+				<p className="mb-2 text-sm text-gray-300">
+					&quot;{review}&quot;
+				</p>
 				<p className="text-xs text-gray-500">@{user}</p>
 			</div>
 		</div>
