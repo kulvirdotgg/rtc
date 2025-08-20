@@ -102,7 +102,7 @@ export function Meeting() {
 						</>
 					) : (
 						<Button
-							className="mt-8 h-14 bg-pink-600 text-lg font-medium text-white shadow-sm hover:bg-pink-700"
+							className="bg-pink-600 text-lg font-medium text-white shadow-sm hover:bg-pink-700"
 							onClick={startCall}
 						>
 							Start Call
