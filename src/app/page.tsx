@@ -1,35 +1,18 @@
 import Link from "next/link";
 import { User } from "lucide-react";
 
+import { Header } from "@/components/header";
 import { Button } from "@/components/ui/button";
 
 export default function Home() {
 	return (
 		<div className="min-h-screen">
-			<header className="flex items-center gap-12 border-b border-gray-800 px-6 py-4">
-				<span className="text-xl font-bold text-pink-500">
-					Better videos
-				</span>
-				<nav className="items-center space-x-3">
-					<Link
-						href="/stream"
-						className="hover:text-foreground text-gray-300 transition-colors"
-					>
-						Stream
-					</Link>
-					<Link
-						href="/watch"
-						className="hover:text-foreground text-gray-300 transition-colors"
-					>
-						Watch
-					</Link>
-				</nav>
-			</header>
+			<Header />
 
 			<section className="mx-auto max-w-7xl px-6 py-20">
 				<div className="grid grid-cols-2 items-center gap-12">
 					<div>
-						<h1 className="text-4xl font-extrabold tracking-tight text-white sm:mt-5 sm:text-6xl lg:mt-6 xl:text-6xl">
+						<h1 className="mt-6 text-6xl font-extrabold tracking-tight text-white">
 							<span className="block">Do Video Calls here</span>
 							<span className="block pb-3 text-pink-500 sm:pb-5">
 								for best experience
