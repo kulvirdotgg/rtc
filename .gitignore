@@ -44,3 +44,7 @@ yarn-error.log*
 
 # idea files
 .idea
+
+# video segments
+public/dutch-gp-fp3/
+public/fp3.mp4
