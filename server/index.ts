@@ -1,4 +1,6 @@
-import { serve, randomUUIDv7, type ServerWebSocket } from "bun";
+import { serve, randomUUIDv7, file, type ServerWebSocket } from "bun";
+import { join } from "node:path";
+import { cwd } from "node:process";
 
 import { createMediaSoupWorker } from "./lib/worker";
 import { newPeer, type Peer } from "./sfu";
@@ -26,6 +28,8 @@ interface IWebsocketMessage {
 const peers = new Map<string, Peer>();
 
 const router = await createMediaSoupWorker();
+
+const HLS_DIR = "public/dutch-gp-fp3";
 
 serve({
 	port: 42069,
@@ -104,6 +108,14 @@ serve({
 			return Response.json({
 				message: "uWu :3",
 			});
+		},
+		"/api/v1/fp3/:segment": async (req) => {
+			const { segment } = req.params;
+
+			const path = join(cwd(), HLS_DIR, segment);
+			const fielBytes = await file(path).bytes();
+
+			return new Response(fielBytes);
 		},
 		"/api/*": Response.json({ message: "Not found" }, { status: 404 }),
 	},
